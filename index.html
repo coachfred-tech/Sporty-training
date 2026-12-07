@@ -227,7 +227,7 @@ async function connect(){try{db=await claude.use('db')}catch(e){db=null}
   try{userApi=await claude.use('user');userId=userApi?await userApi.id():null}catch(e){userId=null}}
 ready=connect();
 const SEED=null;
-function seedIfEmpty(){if(!SEED||SPACE!=='coach'||S.seeded||S.sessions.length||S.clients.length)return false;const coach=S.coach;S=norm(JSON.parse(JSON.stringify(SEED)));S.coach=coach;S.seeded=true;render();toast('Données de départ chargées : '+S.clients.length+' athlète(s), '+S.sessions.length+' séances');return true}
+function seedIfEmpty(){if(!SEED||!SEED||SPACE!=='coach'||S.seeded||S.sessions.length||S.clients.length)return false;const coach=S.coach;S=norm(JSON.parse(JSON.stringify(SEED)));S.coach=coach;S.seeded=true;render();toast('Données de départ chargées : '+S.clients.length+' athlète(s), '+S.sessions.length+' séances');return true}
 async function openSpace(sp){
   SPACE=sp;try{localStorage.setItem('sporty-espace',sp)}catch(e){}
   if(unsub){try{unsub()}catch(e){}unsub=null}docRef=null;online=false;lastJson='';S=blank();
@@ -626,8 +626,12 @@ function shareBox(){const base=location.origin+location.pathname;
   <div class="foot"><button class="btn w right" id="cx">Fermer</button></div>`);
   $('#cx').onclick=closeM;packLink().then(u=>{if($('#lk1'))$('#lk1').value=u}).catch(()=>{if($('#lk1'))$('#lk1').value='Navigateur trop ancien pour créer ce lien'});
   document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{const i=$('#'+b.dataset.cp);try{await navigator.clipboard.writeText(i.value)}catch(e){i.select();document.execCommand('copy')}toast('Lien copié')})}
+async function unpackCode(t){const[n,k]=t.split('.');if(!/^[a-z0-9-]+$/i.test(n||'')||!k)throw 0;const r=await fetch('partages/'+n+'.txt',{cache:'no-store'});if(!r.ok)throw 0;
+  const raw=ub64((await r.text()).trim()),key=await crypto.subtle.importKey('raw',ub64(k),'AES-GCM',false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12)},key,raw.subarray(12));
+  const ds=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(ds).text())}
 async function boot(){const h=location.hash;
-  if(SHARE_OK&&h.startsWith('#d=')){let inc=null;try{inc=await unpackLink(h.slice(3))}catch(e){}
+  if(SHARE_OK&&(h.startsWith('#d=')||h.startsWith('#c='))){let inc=null;try{inc=h.startsWith('#d=')?await unpackLink(h.slice(3)):await unpackCode(h.slice(3))}catch(e){}
     try{history.replaceState(null,'',location.pathname)}catch(e){}
     if(inc&&inc.d&&Array.isArray(inc.d.sessions)){const sp=inc.sp==='athlete'?'athlete':'coach';await openSpace(sp);
       const apply=()=>{const coach=S.coach;S=norm(inc.d);if(!inc.d.coach)S.coach=coach;commit();toast('Données chargées : '+S.clients.length+' athlète(s), '+S.sessions.length+' séance(s)')};
@@ -635,7 +639,7 @@ async function boot(){const h=location.hash;
       else{closeM();confirmBox('Ce lien contient '+inc.d.clients.length+' athlète(s) et '+inc.d.sessions.length+' séance(s). Remplacer les données déjà présentes dans votre espace '+(sp==='coach'?'coach':'athlète')+' ?',apply,'Oui, remplacer')}
       return}else toast('Lien de données illisible')}
   render();if(SPACE)openSpace(SPACE);else chooser()}
-window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#d='))location.reload()});
+window.addEventListener('hashchange',()=>{if(/^#[dc]=/.test(location.hash))location.reload()});
 boot();
 }
 </script>
