@@ -596,14 +596,14 @@ function editAth(id){const c=cl(id)||{name:'',objective:'',level:'Intermédiaire
 /* ---------- Réglages ---------- */
 function vSet(){bar('Réglages et sauvegarde','Coach, export et import');
   $('#view').innerHTML=`<div class="cols"><div class="card"><h2>${ATH()?'Mon espace':'Coach'}</h2>${ATH()?'<p class="muted">Votre nom et vos repères se modifient dans « Mon profil ».</p><div style="display:none">':'<div>'}<div class="g2"><div class="f"><label>Prénom ou nom</label><input id="c_n" value="${esc(S.coach.name)}"></div><div class="f"><label>Rôle</label><input id="c_r" value="${esc(S.coach.role)}"></div></div><button class="btn g" id="c_s">Enregistrer</button></div><button class="btn w mt" id="chg" style="width:100%">Changer d’espace (coach ou athlète)</button>
-  <div class="sec">Vos données</div><p class="muted">Vos données sont enregistrées dans ce navigateur, sur cet appareil, sans compte. Pour les transférer sur un autre appareil ou les mettre à l’abri, utilisez « Exporter une sauvegarde » puis « Importer une sauvegarde ».</p></div>
+  <div class="sec">Vos données</div><p class="muted">Vos données sont enregistrées dans ce navigateur, sur cet appareil, sans compte. Pour les transférer sur un autre appareil ou les mettre à l’abri, utilisez « Exporter une sauvegarde » puis « Importer une sauvegarde », ou le lien de partage avec vos données.</p></div>
   <div class="card"><h2>Sauvegarde</h2><p class="muted">${S.clients.length} athlète(s), ${S.sessions.length} séance(s), ${S.sessions.filter(s=>s.feedback).length} ressenti(s).</p>
-  <button class="btn g" id="ex" style="width:100%;margin-bottom:10px">↓ Exporter une sauvegarde</button><button class="btn w" id="im" style="width:100%">↑ Importer une sauvegarde (ancienne ou nouvelle appli)</button>
+  <button class="btn g" id="ex" style="width:100%;margin-bottom:10px">↓ Exporter une sauvegarde</button><button class="btn w" id="im" style="width:100%">↑ Importer une sauvegarde (ancienne ou nouvelle appli)</button>${SHARE_OK?'<button class="btn g mt" id="shr" style="width:100%">🔗 Partager l’appli (avec ou sans mes données)</button>':''}
   <p class="rs mt">L’import remplace les données actuelles. Il accepte les sauvegardes de l’ancienne version de Sporty Training.</p><div id="exOut"></div></div></div>
   <div class="card mt"><h2>Modèles de séances</h2><p class="muted">Créez un modèle depuis une séance (bouton « Enregistrer comme modèle »), puis réutilisez-le en créant une nouvelle séance.</p>${S.templates.map(t=>`<div class="row"><div class="ic" style="background:${sc(t.sport)}">${esc(t.sport[0])}</div><div style="flex:1"><div class="rt">${esc(t.name)}</div><div class="rs">${esc(t.sport)} · ${t.duration||0} min · ${t.blocks.length} bloc(s)${t.exercises.length?' · '+t.exercises.length+' exercice(s)':''}</div></div><button class="btn d s" data-dt="${esc(t.id)}">Supprimer</button></div>`).join('')||'<div class="empty">Aucun modèle pour l’instant.</div>'}</div>`;
   document.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{S.templates=S.templates.filter(t=>t.id!==b.dataset.dt);commit();toast('Modèle supprimé')});
   $('#c_s').onclick=()=>{S.coach={name:$('#c_n').value.trim()||'Coach',role:$('#c_r').value.trim()};commit();toast('Enregistré')};$('#chg').onclick=chooser;
-  $('#im').onclick=()=>$('#fileIn').click();
+  $('#im').onclick=()=>$('#fileIn').click();if($('#shr'))$('#shr').onclick=shareBox;
   $('#ex').onclick=async()=>{const j=JSON.stringify(Object.assign({exportedAt:new Date().toISOString()},S),null,2),name='sporty-training-sauvegarde-'+today()+'.json';
     try{if(window.SportyNative){if(await window.SportyNative.save(name,j))toast('Sauvegarde exportée');return}}catch(e){}
     try{if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.sporty){window.webkit.messageHandlers.sporty.postMessage({name:name,data:j});return}}catch(e){}
@@ -614,7 +614,29 @@ function vSet(){bar('Réglages et sauvegarde','Coach, export et import');
 $('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.sessions)||!Array.isArray(d.clients))throw 0;
   if(ATH()&&d.clients.length&&!d.clients.some(c=>c.id==='moi')){const f=d.clients[0],old=f.id;f.id='moi';d.sessions.forEach(x=>{if(x.clientId===old)x.clientId='moi'})}const coach=S.coach;S=norm(d);if(!d.coach)S.coach=coach;commit();toast('Import réussi : '+S.clients.length+' athlète(s), '+S.sessions.length+' séance(s)')}catch(x){toast('Fichier non reconnu')}};r.readAsText(f);e.target.value=''};
 
-render();if(SPACE)openSpace(SPACE);else chooser();
+/* ---------- Liens de partage (données dans le lien) ---------- */
+const SHARE_OK=!/claude/.test(location.hostname);
+const b64u=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const ub64=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function packLink(){const j=JSON.stringify({sp:SPACE,d:S});const cs=new Blob([j]).stream().pipeThrough(new CompressionStream('gzip'));return location.origin+location.pathname+'#d='+b64u(new Uint8Array(await new Response(cs).arrayBuffer()))}
+async function unpackLink(t){const ds=new Blob([ub64(t)]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(ds).text())}
+function shareBox(){const base=location.origin+location.pathname;
+  modal(`<h2>Partager l’appli</h2><div class="sec">Lien de l’appli, sans données</div><p class="muted">La personne qui l’ouvre démarre avec une appli vide, rien de vos athlètes n’est transmis.</p><div style="display:flex;gap:8px"><input id="lk0" readonly value="${esc(base)}"><button class="btn g s" data-cp="lk0">Copier</button></div>
+  <div class="sec">Lien avec mes données</div><p class="muted">Contient ${S.clients.length} athlète(s) et ${S.sessions.length} séance(s) de cet espace. À n’envoyer qu’à une personne de confiance : tous ceux qui ont ce lien peuvent voir ces données.</p><div style="display:flex;gap:8px"><input id="lk1" readonly value="Préparation du lien…"><button class="btn g s" data-cp="lk1">Copier</button></div>
+  <div class="foot"><button class="btn w right" id="cx">Fermer</button></div>`);
+  $('#cx').onclick=closeM;packLink().then(u=>{if($('#lk1'))$('#lk1').value=u}).catch(()=>{if($('#lk1'))$('#lk1').value='Navigateur trop ancien pour créer ce lien'});
+  document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{const i=$('#'+b.dataset.cp);try{await navigator.clipboard.writeText(i.value)}catch(e){i.select();document.execCommand('copy')}toast('Lien copié')})}
+async function boot(){const h=location.hash;
+  if(SHARE_OK&&h.startsWith('#d=')){let inc=null;try{inc=await unpackLink(h.slice(3))}catch(e){}
+    try{history.replaceState(null,'',location.pathname)}catch(e){}
+    if(inc&&inc.d&&Array.isArray(inc.d.sessions)){const sp=inc.sp==='athlete'?'athlete':'coach';await openSpace(sp);
+      const apply=()=>{const coach=S.coach;S=norm(inc.d);if(!inc.d.coach)S.coach=coach;commit();toast('Données chargées : '+S.clients.length+' athlète(s), '+S.sessions.length+' séance(s)')};
+      if(!S.sessions.length&&!S.clients.some(c=>c.name))apply();
+      else{closeM();confirmBox('Ce lien contient '+inc.d.clients.length+' athlète(s) et '+inc.d.sessions.length+' séance(s). Remplacer les données déjà présentes dans votre espace '+(sp==='coach'?'coach':'athlète')+' ?',apply,'Oui, remplacer')}
+      return}else toast('Lien de données illisible')}
+  render();if(SPACE)openSpace(SPACE);else chooser()}
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#d='))location.reload()});
+boot();
 }
 </script>
 </body>
